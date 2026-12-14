@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinela da Lavoura - Mobile Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; user-select: none; }
+        body { background-color: #0F172A; color: #F8FAFC; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Barra Lateral */
+        aside { width: 80px; background-color: #1E293B; display: flex; flex-direction: column; align-items: center; padding: 24px 0; border-right: 1px solid #334155; gap: 32px; z-index: 20; flex-shrink: 0; }
+        .logo { background: #EAB308; color: #0F172A; width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: 0 4px 12px rgba(234, 179, 8, 0.25); }
+        .nav-items { display: flex; flex-direction: column; gap: 20px; width: 100%; align-items: center; }
+        .nav-item { color: #94A3B8; cursor: pointer; padding: 12px; border-radius: 12px; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; position: relative; }
+        .nav-item span { font-size: 10px; font-weight: 600; }
+        .nav-item.active, .nav-item:hover { color: #EAB308; background-color: rgba(234, 179, 8, 0.15); }
+        .nav-item.active::before { content: ''; position: absolute; left: 0; top: 20%; height: 60%; width: 3px; background-color: #EAB308; border-radius: 0 4px 4px 0; }
+
+        /* Área Principal */
+        main { flex: 1; padding: 24px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+        header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        header h1 { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+        .header-subtitle { color: #94A3B8; font-size: 13px; margin-top: 2px; }
+        
+        .header-badges { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .badge-status { background-color: rgba(34, 197, 94, 0.15); color: #4ADE80; padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(34, 197, 94, 0.3); }
+        .badge-relay { padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; transition: all 0.3s; }
+        .badge-relay.off { background-color: rgba(148, 163, 184, 0.15); color: #CBD5E1; border: 1px solid #475569; }
+        .badge-relay.on { background-color: rgba(56, 189, 248, 0.18); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.45); box-shadow: 0 0 12px rgba(56, 189, 248, 0.2); }
+        .dot { width: 8px; height: 8px; background-color: #22C55E; border-radius: 50%; box-shadow: 0 0 8px #22C55E; }
+
+        /* Cards de KPI */
+        .grid-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .card { background-color: #1E293B; border: 1px solid #334155; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.15); }
+        .card-header { display: flex; justify-content: space-between; align-items: center; color: #94A3B8; font-size: 13px; font-weight: 500; }
+        .card-value { font-size: 26px; font-weight: 700; }
+        .card-subtext { font-size: 12px; color: #64748B; }
+
+        /* Telas / Views */
+        .view-content { display: none; flex-direction: column; gap: 20px; flex: 1; }
+        .view-content.active { display: flex; }
+        .content-split { display: grid; grid-template-columns: 1fr 390px; gap: 20px; flex: 1; }
+        .panel-box { background-color: #1E293B; border: 1px solid #334155; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+        /* Mapa NDVI Interativo com Canteiros e Hotspot */
+        .map-container { width: 100%; height: 270px; border-radius: 12px; position: relative; overflow: hidden; border: 1px solid #475569; background: #0F172A; transition: all 0.3s ease; }
+        .map-layer { width: 100%; height: 100%; display: grid; grid-template-rows: repeat(4, 1fr); gap: 10px; padding: 16px; transition: all 0.3s; position: relative; }
+        .map-layer.ndvi { background: radial-gradient(circle at 30% 40%, #14532d 0%, #0f172a 100%); }
+        .map-layer.rgb { background: radial-gradient(circle at 30% 40%, #3f2e21 0%, #1c1917 100%); }
+        
+        .crop-bed { border-radius: 8px; position: relative; display: flex; align-items: center; padding: 0 12px; font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.85); transition: all 0.3s; }
+        .map-layer.ndvi .crop-bed.healthy { background: linear-gradient(90deg, #15803d 0%, #22c55e 60%, #16a34a 100%); border: 1px solid rgba(74, 222, 128, 0.3); }
+        .map-layer.ndvi .crop-bed.issue { background: linear-gradient(90deg, #16a34a 0%, #22c55e 45%, #eab308 65%, #ef4444 82%, #22c55e 100%); border: 1px solid rgba(239, 68, 68, 0.5); }
+        .map-layer.rgb .crop-bed { background: repeating-linear-gradient(90deg, #166534, #166534 14px, #14532d 14px, #14532d 22px); border: 1px solid rgba(255,255,255,0.1); }
+
+        .hotspot-pin { position: absolute; right: 20%; top: 50%; transform: translate(50%, -50%); background: #EF4444; color: #FFF; border: 2px solid #FFF; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); animation: pulseAlert 1.8s infinite; z-index: 5; }
+        @keyframes pulseAlert {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .hotspot-tooltip { display: none; position: absolute; top: 14px; right: 14px; max-width: 270px; background: rgba(15, 23, 42, 0.95); border: 1px solid #EF4444; border-radius: 12px; padding: 12px; font-size: 12px; line-height: 1.45; color: #F8FAFC; z-index: 10; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .hotspot-tooltip.visible { display: block; }
+
+        .map-overlay-badge { position: absolute; bottom: 12px; left: 12px; background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(4px); padding: 6px 12px; border-radius: 8px; font-size: 12px; border: 1px solid #334155; }
+
+        /* Painel do Loki */
+        .ai-header { display: flex; align-items: center; justify-content: space-between; color: #EAB308; font-weight: 700; font-size: 17px; }
+        .ai-chat-box { background-color: #0F172A; border-radius: 12px; padding: 16px; flex: 1; font-size: 14px; line-height: 1.6; color: #CBD5E1; border: 1px solid #334155; overflow-y: auto; min-height: 190px; display: flex; flex-direction: column; justify-content: center; }
+        .btn-action { background-color: #EAB308; color: #0F172A; border: none; padding: 13px; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; }
+        .btn-action:hover { background-color: #CA8A04; }
+        .btn-action:active { transform: scale(0.98); }
+        .btn-toggle { background-color: #334155; color: #F8FAFC; border: none; padding: 8px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+        .btn-toggle.active { background-color: #EAB308; color:#0F172A; font-weight: 700; }
+
+        /* Animação das Patinhas do Loki */
+        .loki-loader { display: none; gap: 14px; justify-content: center; align-items: center; padding: 20px; flex-direction: column; }
+        .paws-container { display: flex; gap: 16px; }
+        .paw { color: #EAB308; width: 32px; height: 32px; animation: walk 1.2s infinite; opacity: 0; }
+        .paw:nth-child(1) { animation-delay: 0s; }
+        .paw:nth-child(2) { animation-delay: 0.4s; }
+        .paw:nth-child(3) { animation-delay: 0.8s; }
+        @keyframes walk {
+            0%, 100% { opacity: 0; transform: scale(0.8) translateY(4px); }
+            50% { opacity: 1; transform: scale(1.15) translateY(-4px); }
+        }
+
+        /* View 1: Simulador de Irrigação e Cenários */
+        .scenario-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .scenario-btn { background-color: #0F172A; border: 1px solid #334155; border-radius: 12px; padding: 14px; text-align: left; color: #F8FAFC; cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; gap: 6px; }
+        .scenario-btn:hover { border-color: #EAB308; }
+        .scenario-btn.active { border: 2px solid #EAB308; background-color: rgba(234, 179, 8, 0.1); }
+        .scenario-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #EAB308; display: flex; justify-content: space-between; }
+        
+        .sliders-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .slider-box { background-color: #0F172A; border: 1px solid #334155; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+        input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 999px; background: #334155; outline: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #EAB308; cursor: pointer; border: 3px solid #0F172A; }
+
+        .rule-banner { background-color: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; }
+        .chart-wrapper { position: relative; height: 230px; width: 100%; }
+
+        /* View 2: VANT & Calculadora NDVI */
+        .ndvi-formula-box { background: #0F172A; border: 1px solid #334155; border-radius: 12px; padding: 16px; text-align: center; font-size: 15px; font-weight: 700; color: #4ADE80; letter-spacing: 0.5px; }
+        .ndvi-result-card { background: #0F172A; border: 1px solid #334155; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px; }
+
+        /* Responsividade Tablet / Mobile */
+        @media (max-width: 1024px) {
+            .content-split { grid-template-columns: 1fr; }
+            .grid-cards { grid-template-columns: repeat(2, 1fr); }
+            .scenario-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 640px) {
+            body { flex-direction: column; height: auto; min-height: 100vh; overflow-y: auto; }
+            aside { width: 100%; height: 68px; flex-direction: row; justify-content: space-around; padding: 0 16px; border-right: none; border-bottom: 1px solid #334155; }
+            .nav-items { flex-direction: row; width: auto; }
+            .nav-item.active::before { display: none; }
+            main { padding: 16px; }
+            .sliders-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Barra Lateral de Navegação -->
+    <aside>
+        <div class="logo" title="Sentinela da Lavoura - Lobo-Guará Loki">
+            <i data-lucide="paw-print"></i>
+        </div>
+        <div class="nav-items">
+            <div class="nav-item active" onclick="switchTab(0)">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Painel</span>
+            </div>
+            <div class="nav-item" onclick="switchTab(1)">
+                <i data-lucide="droplets"></i>
+                <span>Irrigação</span>
+            </div>
+            <div class="nav-item" onclick="switchTab(2)">
+                <i data-lucide="plane"></i>
+                <span>VANT NDVI</span>
+            </div>
+        </div>
+    </aside>
+
+    <main>
+        <!-- Cabeçalho Dinâmico -->
+        <header>
+            <div>
+                <h1 id="pageTitle">Sentinela da Lavoura</h1>
+                <p class="header-subtitle" id="pageSubtitle">Rancho Peixe – Tocantins • Visão Geral & Assistente Loki</p>
+            </div>
+            <div class="header-badges">
+                <div class="badge-relay off" id="headerRelayBadge">
+                    <i data-lucide="power" style="width: 15px; height: 15px;"></i>
+                    <span id="headerRelayText">Relé: DESLIGADO</span>
+                </div>
+                <div class="badge-status">
+                    <div class="dot"></div>
+                    <span id="systemStatusText">Sistema Autônomo Ativo</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 0: PAINEL GERAL                                      -->
+        <!-- ========================================================= -->
+        <div class="view-content active" id="view-0">
+            <div class="grid-cards">
+                <div class="card">
+                    <div class="card-header"><span>Umidade Solo</span><i data-lucide="droplet" style="color: #38BDF8;"></i></div>
+                    <div class="card-value" id="valSoil">42%</div>
+                    <div class="card-subtext" id="subSoil">Sensores 10cm e 20cm</div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>Temp. Ar</span><i data-lucide="thermometer" style="color: #F87171;"></i></div>
+                    <div class="card-value">34°C</div>
+                    <div class="card-subtext">Sensor DHT22 • Cerrado</div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>Economia Hídrica</span><i data-lucide="trending-down" style="color: #4ADE80;"></i></div>
+                    <div class="card-value" style="color: #4ADE80;">-38%</div>
+                    <div class="card-subtext">Validação 62 dias (Peixe-TO)</div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>Bateria Solar</span><i data-lucide="sun" style="color: #FBBF24;"></i></div>
+                    <div class="card-value" style="color: #FBBF24;">100%</div>
+                    <div class="card-subtext">Autonomia Fotovoltaica</div>
+                </div>
+            </div>
+
+            <div class="content-split">
+                <!-- Painel Esquerdo: Mapa NDVI do Canteiro -->
+                <div class="panel-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <h3 style="font-size: 16px;">Saúde do Canteiro (NDVI VANT)</h3>
+                            <p style="font-size: 12px; color: #94A3B8;">Voo a 15m de altitude • Toque no alerta vermelho para inspecionar</p>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <button class="btn-toggle active" id="btnNdvi" onclick="toggleMapLayer('ndvi')">NDVI</button>
+                            <button class="btn-toggle" id="btnRgb" onclick="toggleMapLayer('rgb')">RGB</button>
+                        </div>
+                    </div>
+
+                    <div class="map-container">
+                        <div class="map-layer ndvi" id="mapVisual">
+                            <div class="crop-bed healthy">Canteiro 01 • NDVI 0.81 (Vigor Alto)</div>
+                            <div class="crop-bed healthy">Canteiro 02 • NDVI 0.78 (Vigor Alto)</div>
+                            <div class="crop-bed issue">
+                                <span>Canteiro 03 • Linha de Gotejamento</span>
+                                <button type="button" class="hotspot-pin" onclick="toggleHotspot()">
+                                    <i data-lucide="alert-triangle" style="width: 13px; height: 13px;"></i>
+                                    <span>Falha Linha 3</span>
+                                </button>
+                            </div>
+                            <div class="crop-bed healthy">Canteiro 04 • NDVI 0.75 (Vigor Alto)</div>
+                        </div>
+
+                        <!-- Tooltip de Diagnóstico Precoce -->
+                        <div class="hotspot-tooltip" id="hotspotTooltip">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <strong style="color: #F87171;">Gotejador Linha 3 - Falha Precoce Detectada</strong>
+                                <span style="cursor:pointer; color:#94A3B8; font-weight:bold;" onclick="toggleHotspot()">✕</span>
+                            </div>
+                            O índice NDVI caiu localmente para <strong>0.46</strong> antes de qualquer sinal visível a olho nu. Inspeção identificou entupimento no bico gotejador.
+                        </div>
+
+                        <div class="map-overlay-badge" id="mapBadge"><strong>NDVI Médio: 0.74</strong> (Vigor Alto)</div>
+                    </div>
+                </div>
+
+                <!-- Painel Direito: Loki (Assistente IA) -->
+                <div class="panel-box">
+                    <div class="ai-header">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <i data-lucide="sparkles"></i>
+                            <span>Loki (Assistente IA)</span>
+                        </div>
+                        <span style="font-size: 11px; background: rgba(234, 179, 8, 0.15); padding: 4px 8px; border-radius: 6px;">Gemini API</span>
+                    </div>
+                    
+                    <div class="ai-chat-box" id="aiResponse">
+                        <div id="aiText">
+                            <strong style="color: #EAB308;">[Aguardando Comando...]</strong><br><br>
+                            Olá! Eu sou o <strong>Loki</strong>, o Lobo-Guará guardião da sua lavoura no Cerrado. Clique no botão abaixo para eu farejar os dados dos sensores e da previsão do tempo!
+                        </div>
+                        
+                        <!-- Animação das Patinhas Andando -->
+                        <div class="loki-loader" id="lokiLoader">
+                            <span style="color: #94A3B8; font-size: 13px; font-weight: 500;">O Loki está farejando os dados...</span>
+                            <div class="paws-container">
+                                <i data-lucide="paw-print" class="paw"></i>
+                                <i data-lucide="paw-print" class="paw"></i>
+                                <i data-lucide="paw-print" class="paw"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button class="btn-action" id="btnChamarLoki" onclick="chamarLoki()">
+                        <i data-lucide="paw-print"></i>
+                        Farejar Dados com o Loki
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 1: IRRIGAÇÃO INTELIGENTE & SIMULADOR DE CENÁRIOS     -->
+        <!-- ========================================================= -->
+        <div class="view-content" id="view-1">
+            <!-- Painel de Simulação da Tabela 1 -->
+            <div class="panel-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div>
+                        <h3 style="font-size: 16px;">Simulador de Cenários da Bancada (Tabela 1 do Artigo)</h3>
+                        <p style="font-size: 12px; color: #94A3B8;">Teste os cenários validados ou arraste os controles para ver a decisão autônoma do ESP32</p>
+                    </div>
+                    <span style="font-size: 12px; color: #EAB308; font-weight: 600;">Custo Estação: ~R$ 150,00</span>
+                </div>
+
+                <!-- 4 Botões de Cenários -->
+                <div class="scenario-grid">
+                    <button type="button" class="scenario-btn" id="scen-A" onclick="setScenario('A')">
+                        <div class="scenario-tag"><span>Cenário A</span><span style="color:#38BDF8;">Relé ON</span></div>
+                        <strong style="font-size: 13px;">Solo 15% • Chuva 2 mm</strong>
+                        <span style="font-size: 11px; color: #94A3B8;">Estresse hídrico sem chuva prevista.</span>
+                    </button>
+
+                    <button type="button" class="scenario-btn" id="scen-B" onclick="setScenario('B')">
+                        <div class="scenario-tag"><span>Cenário B ★</span><span style="color:#4ADE80;">Economia</span></div>
+                        <strong style="font-size: 13px;">Solo 18% • Chuva 28 mm</strong>
+                        <span style="font-size: 11px; color: #94A3B8;">Suspende rega pela chuva iminente.</span>
+                    </button>
+
+                    <button type="button" class="scenario-btn" id="scen-C" onclick="setScenario('C')">
+                        <div class="scenario-tag"><span>Cenário C</span><span style="color:#94A3B8;">Relé OFF</span></div>
+                        <strong style="font-size: 13px;">Solo 65% • Chuva 1 mm</strong>
+                        <span style="font-size: 11px; color: #94A3B8;">Umidade do solo já está ideal.</span>
+                    </button>
+
+                    <button type="button" class="scenario-btn" id="scen-D" onclick="setScenario('D')">
+                        <div class="scenario-tag"><span>Cenário D</span><span style="color:#94A3B8;">Relé OFF</span></div>
+                        <strong style="font-size: 13px;">Solo 85% • Chuva 0 mm</strong>
+                        <span style="font-size: 11px; color: #94A3B8;">Solo saturado em capacidade de campo.</span>
+                    </button>
+                </div>
+
+                <!-- Sliders Interativos -->
+                <div class="sliders-grid">
+                    <div class="slider-box">
+                        <div style="display:flex; justify-content:space-between; font-size: 13px; font-weight: 600;">
+                            <span>Umidade Média do Solo (Capacitivo)</span>
+                            <span id="simSoilLabel" style="color: #38BDF8; font-size: 15px;">42%</span>
+                        </div>
+                        <input type="range" id="simSoilSlider" min="0" max="100" value="42" oninput="updateSimulationFromSliders()">
+                        <div style="display:flex; justify-content:space-between; font-size: 11px; color: #64748B;">
+                            <span>0% (Seco)</span>
+                            <span style="color: #F87171;">Limiar Crítico: 30%</span>
+                            <span>100% (Saturado)</span>
+                        </div>
+                    </div>
+
+                    <div class="slider-box">
+                        <div style="display:flex; justify-content:space-between; font-size: 13px; font-weight: 600;">
+                            <span>Previsão de Chuva 24h (OpenWeatherMap)</span>
+                            <span id="simRainLabel" style="color: #EAB308; font-size: 15px;">0 mm</span>
+                        </div>
+                        <input type="range" id="simRainSlider" min="0" max="40" value="0" oninput="updateSimulationFromSliders()">
+                        <div style="display:flex; justify-content:space-between; font-size: 11px; color: #64748B;">
+                            <span>0 mm</span>
+                            <span style="color: #38BDF8;">Limite de Corte: 5 mm</span>
+                            <span>40 mm (Forte)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Regra Lógica ao Vivo -->
+                <div class="rule-banner">
+                    <div>
+                        <strong>Regra ESP32:</strong> <code style="color:#38BDF8;">SE (Umidade &lt; 30% E Chuva &lt; 5mm) → Relé LIGADO</code>
+                    </div>
+                    <div id="simDecisionText" style="font-weight: 700; color: #CBD5E1;">
+                        Decisão Atual: Relé DESLIGADO (Solo adequado)
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfico de Consumo Hídrico (62 dias em Peixe-TO) -->
+            <div class="panel-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div>
+                        <h3 style="font-size: 16px;">Comparativo de Consumo de Água (Estudo de Campo – 62 Dias)</h3>
+                        <p style="font-size: 12px; color: #94A3B8;">Irrigação Convencional (Temporizador) vs. Sentinela da Lavoura (IoT + IA)</p>
+                    </div>
+                    <span style="background: rgba(74, 222, 128, 0.15); color: #4ADE80; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700;">
+                        Redução Comprovada: -38% de Água
+                    </span>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="waterComparisonChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 2: VANT & DIAGNÓSTICO NDVI                           -->
+        <!-- ========================================================= -->
+        <div class="view-content" id="view-2">
+            <div class="grid-cards">
+                <div class="card">
+                    <div class="card-header"><span>Voos Realizados</span><i data-lucide="plane" style="color: #EAB308;"></i></div>
+                    <div class="card-value">3 Voos</div>
+                    <div class="card-subtext">Altitude constante de 15 metros</div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>Faixa NDVI Canteiro</span><i data-lucide="sprout" style="color: #4ADE80;"></i></div>
+                    <div class="card-value" style="color: #4ADE80;">0,65 – 0,82</div>
+                    <div class="card-subtext">Alto vigor vegetativo</div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>Espectro Capturado</span><i data-lucide="eye" style="color: #38BDF8;"></i></div>
+                    <div class="card-value">NIR / VIS</div>
+                    <div class="card-subtext">Câmera modificada infravermelho</div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>Assertividade IA</span><i data-lucide="check-circle-2" style="color: #4ADE80;"></i></div>
+                    <div class="card-value">94%</div>
+                    <div class="card-subtext">Decisões corretas em campo</div>
+                </div>
+            </div>
+
+            <!-- Calculadora Interativa da Fórmula NDVI -->
+            <div class="panel-box">
+                <div>
+                    <h3 style="font-size: 16px;">Simulador da Equação NDVI (Sensoriamento Remoto)</h3>
+                    <p style="font-size: 12px; color: #94A3B8;">Ajuste os valores de reflectância capturados pelo VANT para calcular a saúde foliar em tempo real</p>
+                </div>
+
+                <div class="ndvi-formula-box">
+                    NDVI = (NIR − VIS) / (NIR + VIS)
+                </div>
+
+                <div class="content-split" style="grid-template-columns: 1fr 340px;">
+                    <div style="display:flex; flex-direction:column; gap:14px;">
+                        <div class="slider-box">
+                            <div style="display:flex; justify-content:space-between; font-size: 13px; font-weight: 600;">
+                                <span>Reflectância Infravermelho Próximo (NIR)</span>
+                                <span id="nirValLabel" style="color: #4ADE80;">0.82</span>
+                            </div>
+                            <input type="range" id="nirSlider" min="0.05" max="1.00" step="0.01" value="0.82" oninput="calculateNdviLive()">
+                            <span style="font-size: 11px; color: #64748B;">Plantas saudáveis refletem fortemente a luz NIR.</span>
+                        </div>
+
+                        <div class="slider-box">
+                            <div style="display:flex; justify-content:space-between; font-size: 13px; font-weight: 600;">
+                                <span>Reflectância Luz Vermelha Visível (VIS)</span>
+                                <span id="visValLabel" style="color: #F87171;">0.12</span>
+                            </div>
+                            <input type="range" id="visSlider" min="0.05" max="1.00" step="0.01" value="0.12" oninput="calculateNdviLive()">
+                            <span style="font-size: 11px; color: #64748B;">A clorofila absorve a luz vermelha na fotossíntese.</span>
+                        </div>
+                    </div>
+
+                    <div class="ndvi-result-card">
+                        <span style="font-size: 12px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Índice NDVI Calculado</span>
+                        <div id="ndviCalculatedScore" style="font-size: 42px; font-weight: 800; color: #4ADE80;">0,74</div>
+                        <div id="ndviCalculatedStatus" style="padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(74, 222, 128, 0.15); color: #4ADE80;">
+                            Vegetação Densa e Saudável
+                        </div>
+                        <p id="ndviCalculatedAdvice" style="font-size: 12px; color: #CBD5E1; margin-top: 6px;">
+                            Faixa compatível com os resultados de campo no Rancho em Peixe-TO (0,65 a 0,82).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        // Estado compartilhado do sistema
+        const state = {
+            soilMoisture: 42,
+            rainForecast: 0,
+            relayOn: false,
+            activeScenario: null
+        };
+
+        // 1. Navegação entre as 3 abas laterais
+        function switchTab(index) {
+            const views = document.querySelectorAll('.view-content');
+            const navItems = document.querySelectorAll('.nav-item');
+            const titleEl = document.getElementById('pageTitle');
+            const subtitleEl = document.getElementById('pageSubtitle');
+
+            views.forEach((v, i) => v.classList.toggle('active', i === index));
+            navItems.forEach((n, i) => n.classList.toggle('active', i === index));
+
+            if (index === 0) {
+                titleEl.textContent = 'Sentinela da Lavoura';
+                subtitleEl.textContent = 'Rancho Peixe – Tocantins • Visão Geral & Assistente Loki';
+            } else if (index === 1) {
+                titleEl.textContent = 'Irrigação Inteligente & Simulador';
+                subtitleEl.textContent = 'Validação Lógica ESP32 (Tabela 1) & Economia Hídrica';
+            } else if (index === 2) {
+                titleEl.textContent = 'VANT & Diagnóstico NDVI';
+                subtitleEl.textContent = 'Sensoriamento Remoto Multiespectral • Altitude 15m';
+            }
+        }
+
+        // 2. Alternância NDVI / RGB e Hotspot do Gotejador
+        function toggleMapLayer(layer) {
+            const mapVisual = document.getElementById('mapVisual');
+            const badge = document.getElementById('mapBadge');
+            const btnNdvi = document.getElementById('btnNdvi');
+            const btnRgb = document.getElementById('btnRgb');
+
+            if (layer === 'ndvi') {
+                mapVisual.className = 'map-layer ndvi';
+                badge.innerHTML = '<strong>NDVI Médio: 0.74</strong> (Vigor Alto)';
+                btnNdvi.classList.add('active');
+                btnRgb.classList.remove('active');
+            } else {
+                mapVisual.className = 'map-layer rgb';
+                badge.innerHTML = '<strong>Imagem RGB Natural</strong> (Voo 15m)';
+                btnRgb.classList.add('active');
+                btnNdvi.classList.remove('active');
+            }
+        }
+
+        function toggleHotspot() {
+            const tooltip = document.getElementById('hotspotTooltip');
+            tooltip.classList.toggle('visible');
+        }
+
+        // 3. Lógica do Simulador de Irrigação (Cenários A, B, C, D e Sliders)
+        function applyLogic() {
+            state.relayOn = (state.soilMoisture < 30) && (state.rainForecast < 5);
+
+            // Atualiza View 0 (KPI Solo)
+            document.getElementById('valSoil').textContent = `${state.soilMoisture}%`;
+
+            // Atualiza Sliders e Labels na View 1
+            document.getElementById('simSoilSlider').value = state.soilMoisture;
+            document.getElementById('simRainSlider').value = state.rainForecast;
+            document.getElementById('simSoilLabel').textContent = `${state.soilMoisture}%`;
+            document.getElementById('simRainLabel').textContent = `${state.rainForecast} mm`;
+
+            // Atualiza Badge do Relé no Cabeçalho
+            const relayBadge = document.getElementById('headerRelayBadge');
+            const relayText = document.getElementById('headerRelayText');
+            const decisionEl = document.getElementById('simDecisionText');
+
+            if (state.relayOn) {
+                relayBadge.className = 'badge-relay on';
+                relayText.textContent = 'Relé: LIGADO';
+                decisionEl.innerHTML = '<span style="color:#38BDF8;">Decisão Atual: Relé LIGADO (Solo seco sem chuva prevista)</span>';
+            } else {
+                relayBadge.className = 'badge-relay off';
+                relayText.textContent = 'Relé: DESLIGADO';
+                if (state.soilMoisture < 30 && state.rainForecast >= 5) {
+                    decisionEl.innerHTML = '<span style="color:#4ADE80;">Decisão Atual: Relé DESLIGADO (Chuva prevista suspende irrigação!)</span>';
+                } else {
+                    decisionEl.innerHTML = '<span style="color:#CBD5E1;">Decisão Atual: Relé DESLIGADO (Umidade do solo satisfatória)</span>';
+                }
+            }
+        }
+
+        function setScenario(code) {
+            state.activeScenario = code;
+            ['A', 'B', 'C', 'D'].forEach(c => {
+                document.getElementById(`scen-${c}`).classList.toggle('active', c === code);
+            });
+
+            if (code === 'A') { state.soilMoisture = 15; state.rainForecast = 2; }
+            if (code === 'B') { state.soilMoisture = 18; state.rainForecast = 28; }
+            if (code === 'C') { state.soilMoisture = 65; state.rainForecast = 1; }
+            if (code === 'D') { state.soilMoisture = 85; state.rainForecast = 0; }
+
+            applyLogic();
+        }
+
+        function updateSimulationFromSliders() {
+            state.activeScenario = null;
+            ['A', 'B', 'C', 'D'].forEach(c => document.getElementById(`scen-${c}`).classList.remove('active'));
+            state.soilMoisture = Number(document.getElementById('simSoilSlider').value);
+            state.rainForecast = Number(document.getElementById('simRainSlider').value);
+            applyLogic();
+        }
+
+        // 4. Assistente Loki com animação das patinhas andando
+        function chamarLoki() {
+            const textBox = document.getElementById('aiText');
+            const loader = document.getElementById('lokiLoader');
+            const btn = document.getElementById('btnChamarLoki');
+
+            btn.disabled = true;
+            btn.style.opacity = '0.7';
+            textBox.style.display = 'none';
+            loader.style.display = 'flex';
+
+            setTimeout(() => {
+                loader.style.display = 'none';
+                textBox.style.display = 'block';
+                btn.disabled = false;
+                btn.style.opacity = '1';
+
+                let decisaoLoki = '';
+                let climaTexto = '';
+
+                if (state.rainForecast >= 5) {
+                    climaTexto = `A API meteorológica indica <strong>${state.rainForecast} mm de chuva</strong> nas próximas 24 horas.`;
+                } else {
+                    climaTexto = `Dia seco no nosso Cerrado, com apenas <strong>${state.rainForecast} mm</strong> previstos para as próximas 24h.`;
+                }
+
+                if (state.relayOn) {
+                    decisaoLoki = `Como a terra secou para <strong>${state.soilMoisture}%</strong> e não vem chuva por aí, <strong>liguei a eletroválvula</strong> agora mesmo para hidratar as raízes sem desperdício!`;
+                } else if (state.soilMoisture < 30 && state.rainForecast >= 5) {
+                    decisaoLoki = `Mesmo com o solo em <strong>${state.soilMoisture}%</strong>, segurei o acionamento e <strong>mantive a irrigação desligada</strong> porque vai chover em breve. Economia garantida no reservatório!`;
+                } else if (state.soilMoisture > 75) {
+                    decisaoLoki = `O solo está bem encharcado em <strong>${state.soilMoisture}%</strong>. Mantive o <strong>relé desligado</strong> para proteger as raízes e economizar energia solar.`;
+                } else {
+                    decisaoLoki = `Como a umidade está fresquinha em <strong>${state.soilMoisture}%</strong>, vou manter a <strong>irrigação desligada</strong> para economizarmos água. Pode deixar que eu cuido daqui!`;
+                }
+
+                textBox.innerHTML = `
+                    <strong style="color: #EAB308;">[Análise do Loki]:</strong><br><br>
+                    • <strong>Farejei a umidade:</strong> Sensores capacitivos marcam <strong>${state.soilMoisture}%</strong> no canteiro.<br>
+                    • <strong>Olhando pro céu (Clima):</strong> ${climaTexto}<br><br>
+                    <strong>Decisão do Guará:</strong> ${decisaoLoki}
+                `;
+            }, 2200);
+        }
+
+        // 5. Calculadora NDVI Interativa (View 2)
+        function calculateNdviLive() {
+            const nir = parseFloat(document.getElementById('nirSlider').value);
+            const vis = parseFloat(document.getElementById('visSlider').value);
+
+            document.getElementById('nirValLabel').textContent = nir.toFixed(2);
+            document.getElementById('visValLabel').textContent = vis.toFixed(2);
+
+            const ndvi = (nir - vis) / (nir + vis);
+            const scoreEl = document.getElementById('ndviCalculatedScore');
+            const statusEl = document.getElementById('ndviCalculatedStatus');
+            const adviceEl = document.getElementById('ndviCalculatedAdvice');
+
+            scoreEl.textContent = ndvi.toFixed(2).replace('.', ',');
+
+            if (ndvi >= 0.60) {
+                scoreEl.style.color = '#4ADE80';
+                statusEl.textContent = 'Vegetação Densa e Saudável';
+                statusEl.style.background = 'rgba(74, 222, 128, 0.15)';
+                statusEl.style.color = '#4ADE80';
+                adviceEl.textContent = 'Alto vigor fotossintético, compatível com os resultados de campo no Rancho em Peixe-TO (0,65 a 0,82).';
+            } else if (ndvi >= 0.30) {
+                scoreEl.style.color = '#EAB308';
+                statusEl.textContent = 'Atenção • Vigor Moderado / Estresse Inicial';
+                statusEl.style.background = 'rgba(234, 179, 8, 0.15)';
+                statusEl.style.color = '#EAB308';
+                adviceEl.textContent = 'Sinal precoce de estresse hídrico ou falha localizada no gotejamento. Recomenda-se vistoria na linha.';
+            } else {
+                scoreEl.style.color = '#F87171';
+                statusEl.textContent = 'Alerta Crítico • Solo Exposto ou Estresse Severo';
+                statusEl.style.background = 'rgba(248, 113, 113, 0.15)';
+                statusEl.style.color = '#F87171';
+                adviceEl.textContent = 'Baixíssima reflectância NIR: indica solo descoberto, perda foliar ou déficit hídrico severo.';
+            }
+        }
+
+        // 6. Gráfico Chart.js de Consumo Semanal (62 dias em Peixe-TO)
+        function initWaterChart() {
+            const ctx = document.getElementById('waterComparisonChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5', 'Sem 6', 'Sem 7', 'Sem 8 (62d)'],
+                    datasets: [
+                        {
+                            label: 'Irrigação Convencional (Litros)',
+                            data: [450, 460, 475, 480, 490, 470, 465, 460],
+                            backgroundColor: 'rgba(148, 163, 184, 0.45)',
+                            borderColor: '#94A3B8',
+                            borderWidth: 1,
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'Sentinela da Lavoura • IoT + IA (Litros)',
+                            data: [285, 290, 295, 280, 270, 295, 290, 285],
+                            backgroundColor: 'rgba(74, 222, 128, 0.75)',
+                            borderColor: '#4ADE80',
+                            borderWidth: 1,
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#CBD5E1', font: { family: 'Inter', size: 12 } }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: '#94A3B8' },
+                            grid: { color: 'rgba(51, 65, 85, 0.4)' }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#94A3B8' },
+                            grid: { color: 'rgba(51, 65, 85, 0.4)' }
+                        }
+                    }
+                }
+            });
+        }
+
+        window.onload = function () {
+            applyLogic();
+            calculateNdviLive();
+            initWaterChart();
+        };
+    </script>
+</body>
+</html>
