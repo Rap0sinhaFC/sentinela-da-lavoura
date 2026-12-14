@@ -1,0 +1,24 @@
+# Credenciais e Chaves de API
+secrets.h
+local.properties
+*.env
+.env*
+
+# Android / Gradle
+*.iml
+.gradle/
+/build/
+*/build/
+.idea/
+*.apk
+*.aab
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Sistema
+.DS_Store
+Thumbs.db
